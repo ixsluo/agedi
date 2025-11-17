@@ -26,7 +26,7 @@ class TimeConditioning(Conditioning):
         self.omega = torch.pi
 
     def get_conditioning(self, t: torch.Tensor) -> torch.Tensor:
-        """Get the conditioning tensor for the time t.
+        r"""Get the conditioning tensor for the time t.
 
         ::math::
             \begin{align*}

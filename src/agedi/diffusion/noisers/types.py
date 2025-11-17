@@ -60,7 +60,7 @@ class NoiseSchedule:
         )
 
     def total_noise(self, time):
-        """Total noise at time t
+        r"""Total noise at time t
 
         Given as the integral of the rate of change of the noise i.e.
         \int_0^t g(t) dt + g(0)

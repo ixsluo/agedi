@@ -61,7 +61,7 @@ class SDE(ABC):
 
     @abstractmethod
     def mean(self, t: torch.Tensor) -> torch.Tensor:
-        """Mean of the SDE.
+        r"""Mean of the SDE.
 
         Must be implemented by subclass.
 
@@ -84,7 +84,7 @@ class SDE(ABC):
 
     @abstractmethod
     def var(self, t: torch.Tensor) -> torch.Tensor:
-        """Variance of the SDE.
+        r"""Variance of the SDE.
 
         Must be implemented by subclass.
 
@@ -108,7 +108,7 @@ class SDE(ABC):
     def transition_kernel(
         self, x: torch.Tensor, t: torch.Tensor, w: Callable
     ) -> torch.Tensor:
-        """Transition kernel of the SDE.
+        r"""Transition kernel of the SDE.
 
         Calculates the transition kernel of the diffusion process:
         .. math::
@@ -139,7 +139,7 @@ class SDE(ABC):
     def noise(
         self, x0: torch.Tensor, xt: torch.Tensor, t: torch.Tensor
     ) -> torch.Tensor:
-        """Noise term of the SDE.
+        r"""Noise term of the SDE.
 
         Calculates the noise term of the SDE:
         .. math::

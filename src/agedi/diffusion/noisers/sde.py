@@ -82,7 +82,7 @@ class SDENoiser(Noiser, ABC):
         return batch
 
     def _denoise(self, batch: AtomsGraph, delta_t: float, last: bool) -> AtomsGraph:
-        """Denoises the positions of the atomistic structure.
+        r"""Denoises the positions of the atomistic structure.
 
         The denoising follows the Euler-Maruyama scheme.
         ::math::
@@ -127,7 +127,7 @@ class SDENoiser(Noiser, ABC):
         return batch
 
     def _loss(self, batch: AtomsGraph) -> torch.Tensor:
-        """Compute the noiser loss.
+        r"""Compute the noiser loss.
 
         Computes the loss of the diffusion model SDE noiser
 
