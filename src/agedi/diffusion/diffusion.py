@@ -970,4 +970,3 @@ class Diffusion(LightningModule):
             return
 
         self._regressor_training = value
-    

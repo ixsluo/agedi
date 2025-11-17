@@ -1,6 +1,6 @@
 import functools
 from dataclasses import dataclass
-from typing import Callable, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -37,7 +37,7 @@ def batched(
 
     def decorator(func: Callable) -> Callable:
         @functools.wraps(func)
-        def wrapper(self, *args, **kwargs) -> Union[Data, Batch]:
+        def wrapper(self, *args, **kwargs) -> Union[Data, Batch, None]:
             if isinstance(self, Batch):
                 data_list = self.to_data_list()
                 for d in data_list:
@@ -152,7 +152,7 @@ class Representation:
         """
         self._tensors["l1"] = value
 
-    def to_tensor(self, n_graphs: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    def to_tensor(self, n_graphs: int) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Convert to tensor
 
         Convert the representation to a tensor. The representations are concatenated along the
@@ -184,11 +184,11 @@ class Representation:
             tensor.append(value.reshape(nodes, -1))
             slices.append(tensor[-1].shape[1])
 
-        slices = torch.cumsum(torch.tensor(slices, dtype=int), dim=0).repeat(
+        slices = torch.cumsum(torch.tensor(slices, dtype=torch.int), dim=0).repeat(
             n_graphs, 1
         )
         tensor = torch.cat(tensor, dim=1)
-        ls = torch.tensor(ls, dtype=int).repeat(n_graphs, 1)
+        ls = torch.tensor(ls, dtype=torch.int).repeat(n_graphs, 1)
 
         return tensor, slices, ls
 
@@ -223,7 +223,7 @@ class Representation:
         d = {}
         for i, (l, name) in enumerate(zip(ls, names)):
             d[name] = tensor[:, slices[i].item() : slices[i + 1].item()].reshape(
-                n_nodes, -1, 2 * l.item() + 1
+                n_nodes, -1, 2 * int(l.item()) + 1
             )
 
         return cls(**d)
@@ -259,7 +259,7 @@ class AtomsGraph(Data):
     def from_atoms(
         cls,
         atoms: Atoms,
-        cutoff: int = 6.0,
+        cutoff: float = 6.0,
         dtype: torch.dtype = torch.float,
         initialize_mask: bool = True,
     ) -> "AtomsGraph":
@@ -281,7 +281,7 @@ class AtomsGraph(Data):
 
         """
         # Nodes: The initial node features are just the atomic numbers.
-        kwargs = {
+        kwargs: dict[str, Any] = {
             "cutoff": cutoff,
         }
 
@@ -306,7 +306,7 @@ class AtomsGraph(Data):
         return cls(**kwargs)
 
     @classmethod
-    def empty(cls, cutoff: int = 6.0) -> "AtomsGraph":
+    def empty(cls, cutoff: float = 6.0) -> "AtomsGraph":
         """Create an empty graph.
 
         Parameters
@@ -371,6 +371,9 @@ class AtomsGraph(Data):
             The atoms object.
 
         """
+        assert self.x is not None
+        assert self.pos is not None
+
         numbers = self.x.detach().cpu().numpy()
         positions = self.pos.detach().cpu().numpy()
         atoms = Atoms(
@@ -385,9 +388,9 @@ class AtomsGraph(Data):
     def make_graph(
         positions: torch.Tensor,
         cell: torch.Tensor,
-        cutoff: int,
+        cutoff: float,
         pbc: torch.Tensor,
-        dtype: torch.dtype = None,
+        dtype: torch.dtype | None = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Create the graph-edges from the positions and cell.
 
@@ -442,8 +445,9 @@ class AtomsGraph(Data):
         Returns
         -------
         None
-
         """
+        assert self.x is not None
+        assert self.pos is not None
 
         cutoff = (
             self.cutoff.item() if isinstance(self.cutoff, torch.Tensor) else self.cutoff
@@ -485,10 +489,15 @@ class AtomsGraph(Data):
             The number of atoms in the graph.
 
         """
+        assert self.pos is not None
         return self.pos.shape[0]
 
+    @Data.edge_index.deleter
+    def edge_index(self):
+        self._store.pop("edge_index", None)
+
     @Data.pos.setter
-    def pos(self, pos: torch.Tensor) -> None:
+    def pos(self, pos: torch.Tensor | None) -> None:
         """Set the positions of the atoms.
 
         Parameters
@@ -501,12 +510,15 @@ class AtomsGraph(Data):
         None
 
         """
+        assert pos is not None
         if "pos" in self._store:
             self.clear_graph()
         if "frac" in self._store:
             del self["frac"]
         if "mask" in self._store:
+            assert self.pos is not None
             pos[self.positions_mask] = self.pos[self.positions_mask]
+        assert Data.pos.fset is not None
         Data.pos.fset(self, pos)
 
         # if "cell" in self._store:
@@ -523,6 +535,7 @@ class AtomsGraph(Data):
             The fractional coordinates of the atoms.
 
         """
+        assert self.pos is not None
         if "frac" in self._store:
             return self["frac"]
         else:
@@ -555,6 +568,7 @@ class AtomsGraph(Data):
         self.add_batch_attr("frac", frac, type="node")
 
         r = self.frac_to_pos(frac)
+        assert Data.pos.fset is not None
         Data.pos.fset(self, r)
 
     def frac_to_pos(self, f: torch.Tensor) -> torch.Tensor:
@@ -608,7 +622,7 @@ class AtomsGraph(Data):
         return f
 
     @Data.x.setter
-    def x(self, x: torch.Tensor) -> None:
+    def x(self, x: torch.Tensor | None) -> None:
         """Set the atomic types of the graph
 
         Parameters
@@ -621,8 +635,11 @@ class AtomsGraph(Data):
         None
 
         """
+        assert x is not None
         if "mask" in self._store:
+            assert self.x is not None
             x[self.mask] = self.x[self.mask]
+        assert Data.x.fset is not None
         Data.x.fset(self, x)
 
     @property
@@ -637,12 +654,13 @@ class AtomsGraph(Data):
             The mask of the positions that are fixed.
 
         """
+        assert self.pos is not None
         pos_mask = torch.zeros_like(self.pos, dtype=torch.bool)
         pos_mask[self.mask, :] = True
         return pos_mask
 
     @property
-    def time(self) -> torch.Tensor:
+    def time(self) -> torch.Tensor | None:
         """Return the time of the graph.
 
         Returns
@@ -653,7 +671,7 @@ class AtomsGraph(Data):
         return self["time"] if "time" in self._store else None
 
     @time.setter
-    def time(self, t: torch.Tensor) -> None:
+    def time(self, time: torch.Tensor | None) -> None:
         """Set the time of the graph.
 
         Parameters
@@ -666,13 +684,14 @@ class AtomsGraph(Data):
         None
 
         """
+        assert time is not None
         if "mask" in self._store:
-            t = self.apply_mask(t.squeeze()).unsqueeze(1)
+            time = self.apply_mask(time.squeeze()).unsqueeze(1)
         # self._store.t = t
-        self.add_batch_attr("time", t, type="node")
+        self.add_batch_attr("time", time, type="node")
 
     @property
-    def representation(self) -> Representation:
+    def representation(self) -> Representation | None:
         """Return the representation of the graph.
 
         Returns
@@ -752,7 +771,7 @@ class AtomsGraph(Data):
         return x
 
     @property
-    def confinement(self) -> torch.Tensor:
+    def confinement(self) -> torch.Tensor | None:
         """Return the confinement of the graph.
 
         Returns
