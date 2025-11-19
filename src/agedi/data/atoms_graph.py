@@ -9,6 +9,8 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from matscipy.neighbours import neighbour_list
 from torch_geometric.data import Batch, Data
 
+# from agedi.utils.data_utils import lattice_polar_build_torch, lattice_polar_decompose_torch
+
 
 def batched(
     update_keys: Optional[Sequence[str]] = None, return_batch: bool = False
@@ -666,7 +668,7 @@ class AtomsGraph(Data):
         Returns
         -------
         time: torch.Tensor
-            The time of the graph.
+            The time of the node.
         """
         return self["time"] if "time" in self._store else None
 
@@ -676,8 +678,8 @@ class AtomsGraph(Data):
 
         Parameters
         ----------
-        t: torch.Tensor
-            The time of the graph.
+        time: torch.Tensor
+            The time of the node.
 
         Returns
         -------
@@ -685,10 +687,63 @@ class AtomsGraph(Data):
 
         """
         assert time is not None
+        if time.dim() == 1:
+            time = time.unsqueeze(-1)
         if "mask" in self._store:
             time = self.apply_mask(time.squeeze()).unsqueeze(1)
         # self._store.t = t
         self.add_batch_attr("time", time, type="node")
+
+    @property
+    def time_graph(self) -> torch.Tensor | None:
+        """Return the time of the graph.
+
+        Returns
+        -------
+        time: torch.Tensor
+            The time of the graph.
+        """
+        return self["time_graph"] if "time_graph" in self._store else None
+
+    @time_graph.setter
+    def time_graph(self, time_graph: torch.Tensor) -> None:
+        """Set the time of the graph.
+
+        Parameters
+        ----------
+        time_graph: torch.Tensor
+            The time of the graph.
+
+        Returns
+        -------
+        None
+        """
+        if time_graph.dim() == 1:
+            time_graph = time_graph.unsqueeze(-1)
+        self.add_batch_attr("time_graph", time_graph, type="graph")
+        if isinstance(self, Batch):
+            time = time_graph[self.batch]
+        else:
+            time = time_graph.repeat(self.n_atoms, 1)
+        if "mask" in self._store:
+            time = self.apply_mask(time.squeeze()).unsqueeze(1)
+        # self._store.t = t
+        self.add_batch_attr("time", time, type="node")
+
+    # @property
+    # def cell_polar(self):
+    #     """cell polar decomposition vector"""
+    #     assert self.cell is not None
+    #     if "cell_polar" in self._store:
+    #         return self["cell_polar"]
+    #     else:
+    #         cell_polar = lattice_polar_decompose_torch(self.cell.view(-1, 3, 3))
+    #         self.add_batch_attr("cell_polar", cell_polar, type="node")
+    #         return cell_polar
+
+    # @cell_polar.setter
+    # def lattice_polar(self, lattice_polar):
+    #     pass
 
     @property
     def representation(self) -> Representation | None:

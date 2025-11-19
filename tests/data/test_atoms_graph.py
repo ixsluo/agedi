@@ -142,7 +142,31 @@ def test_time_mask(graph: AtomsGraph) -> None:
     graph.mask = torch.rand(graph.mask.shape) > 0.5
     graph.time = t.clone()
     assert (graph.time[graph.mask] == 0.0).all()
-    
+
+def test_time_graph_none(graph: AtomsGraph) -> None:
+    assert graph.time_graph is None
+
+def test_time_graph_setter(graph: AtomsGraph) -> None:
+    time_graph = torch.rand(1)
+    graph.time_graph = time_graph.clone()
+    assert torch.equal(graph.time_graph, time_graph.view(-1, 1))
+    assert torch.equal(graph.time, time_graph.repeat(graph.n_atoms, 1))
+    time_graph = torch.rand((1, 1))
+    graph.time_graph = time_graph.clone()
+    assert torch.equal(graph.time_graph, time_graph.view(1, -1))
+    assert torch.equal(graph.time, time_graph.repeat(graph.n_atoms, 1))
+
+def test_time_graph_batch_setter(batch) -> None:
+    time_graph = torch.rand(batch.num_graphs)
+    batch.time_graph = time_graph.clone()
+    assert torch.equal(batch.time_graph, time_graph.view(-1, 1))
+    assert torch.equal(batch.time, batch.apply_mask(time_graph[batch.batch]).view(-1, 1))
+    time_graph = torch.rand((batch.num_graphs, 1))
+    batch.time_graph = time_graph.clone()
+    assert torch.equal(batch.time_graph, time_graph.view(-1, 1))
+    assert torch.equal(batch.time, batch.apply_mask(time_graph.squeeze()[batch.batch]).view(-1, 1))
+
+
 def test_wrap(atoms: "Atoms") -> None:
     atoms.positions += 3
     graph = AtomsGraph.from_atoms(atoms)
