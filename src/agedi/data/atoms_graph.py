@@ -9,7 +9,7 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from matscipy.neighbours import neighbour_list
 from torch_geometric.data import Batch, Data
 
-# from agedi.utils.data_utils import lattice_polar_build_torch, lattice_polar_decompose_torch
+from agedi.utils.data_utils import lattice_polar_build_torch, lattice_polar_decompose_torch
 
 
 def batched(
@@ -730,20 +730,29 @@ class AtomsGraph(Data):
         # self._store.t = t
         self.add_batch_attr("time", time, type="node")
 
-    # @property
-    # def cell_polar(self):
-    #     """cell polar decomposition vector"""
-    #     assert self.cell is not None
-    #     if "cell_polar" in self._store:
-    #         return self["cell_polar"]
-    #     else:
-    #         cell_polar = lattice_polar_decompose_torch(self.cell.view(-1, 3, 3))
-    #         self.add_batch_attr("cell_polar", cell_polar, type="node")
-    #         return cell_polar
+    @property
+    def cell_polar(self) -> torch.Tensor:
+        """cell polar decomposition vector"""
+        assert self.cell is not None
+        if "cell_polar" in self._store:
+            return self["cell_polar"]
+        else:
+            cell_polar = lattice_polar_decompose_torch(self.cell.view(-1, 3, 3))
+            self.add_batch_attr("cell_polar", cell_polar, type="node")
+            return cell_polar
 
-    # @cell_polar.setter
-    # def lattice_polar(self, lattice_polar):
-    #     pass
+    @cell_polar.setter
+    def cell_polar(self, cell_polar: torch.Tensor):
+        cell_polar = cell_polar.reshape(-1, 6)
+        self.add_batch_attr("cell_polar", cell_polar, type="graph")
+        if isinstance(self, Batch):
+            cells = lattice_polar_build_torch(cell_polar)
+            cells = cells.reshape(self.num_graphs * 3, 3)
+            self.add_batch_attr("cell", cells, type="graph")
+        else:
+            cells = lattice_polar_build_torch(cell_polar.view(1, 6))
+            cells = cells.reshape(3, 3)
+            self.add_batch_attr("cell", cells, type="graph")
 
     @property
     def representation(self) -> Representation | None:

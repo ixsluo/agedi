@@ -166,6 +166,19 @@ def test_time_graph_batch_setter(batch) -> None:
     assert torch.equal(batch.time_graph, time_graph.view(-1, 1))
     assert torch.equal(batch.time, batch.apply_mask(time_graph.squeeze()[batch.batch]).view(-1, 1))
 
+def test_cell_polar(graph: AtomsGraph):
+    assert graph.cell_polar.shape == (1, 6)
+
+def test_cell_polar_setter(graph: AtomsGraph):
+    graph.cell_polar = torch.tensor([0.0, 0, 0, 0, 0, 1])
+    assert torch.equal(graph.cell, torch.eye(3) * np.e)
+
+def test_cell_polar_batch(batch):
+    assert batch.cell_polar.shape == (batch.num_graphs, 6)
+
+def test_cell_polar_batch_setter(batch):
+    batch.cell_polar = torch.tensor([[0.0, 0, 0, 0, 0, 1]] * batch.num_graphs)
+    assert torch.equal(batch.cell, torch.vstack([torch.eye(3) * np.e] * batch.num_graphs))
 
 def test_wrap(atoms: "Atoms") -> None:
     atoms.positions += 3
