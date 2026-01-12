@@ -14,10 +14,9 @@ from agedi.flow.paths.base import Path
 class Flow(LightningModule):
     def __init__(
         self,
-        vector_field_model,
+        vector_field_model: nn.Module,
         paths: list[Path],
-        interpolators: list,
-        score_model: ScoreModel,
+        regressor_model = None,
         optim_config: dict = {"lr": 1e-4},
         scheduler_config: dict = {"factor": 0.5, "patience": 10},
         eps: float = 1e-5,
@@ -25,17 +24,10 @@ class Flow(LightningModule):
         super().__init__()
 
         self.vector_field_model = vector_field_model
-
+        self.regressor_model = regressor_model
         self.paths = paths
         self.path_keys = [path.key for path in paths]
-
-        self.score_model = score_model
-        if score_model is not None:
-            self.score_keys = [head.key for head in score_model.heads]
-        else:
-            self.score_keys = []
-
-        self.interpolators = interpolators
+        self.flow_keys = [head.key for head in vector_field_model.heads]
 
         self.optim_config = optim_config
         self.scheduler_config = scheduler_config
@@ -45,6 +37,12 @@ class Flow(LightningModule):
 
     def forward(self, batch: AtomsGraph) -> AtomsGraph:
         return self.vector_field_model(batch)
+
+    def forward_step(self, batch):
+        for path in self.paths:
+            batch = path.interpolate(batch)
+        batch.update_graph()
+        return batch
 
     def loss(self, batch: AtomsGraph, batch_idx: torch.Tensor) -> dict:
         """Computes the loss.
@@ -68,8 +66,11 @@ class Flow(LightningModule):
             return self.flow_loss(batch, batch_idx)
 
     def flow_loss(self, batch: AtomsGraph, batch_idx) -> dict:
-        batch.time_graph = self.sample_time_graph(batch)
         interpolated_batch = batch.clone()
+        self.sample_time_graph(interpolated_batch)
+        interpolated_batch = self.forward_step(interpolated_batch)
+        interpolated_batch = self.vector_field_model(interpolated_batch)
+
         losses = {f"{path.key}_loss": 0.0 for path in self.paths}
         losses["loss"] = 0.0
         for path in self.paths:
@@ -134,7 +135,7 @@ class Flow(LightningModule):
 
         self._regressor_training = value
 
-    def sample_time_graph(self, batch: AtomsGraph) -> torch.Tensor:
+    def sample_time_graph(self, batch: AtomsGraph):
         """Samples the time.
 
         Parameters
@@ -149,8 +150,8 @@ class Flow(LightningModule):
 
         """
         batch_size = batch.batch_size
-        time = torch.rand(batch_size, device=self.device) * (1.0 - self.eps) + self.eps
-        return time
+        time_graph = torch.rand(batch_size, device=self.device) * (1.0 - self.eps) + self.eps
+        batch.time_graph = time_graph
 
     def training_step(self, batch: AtomsGraph, batch_idx: torch.Tensor) -> torch.Tensor:
         """Performs a training step.

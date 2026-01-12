@@ -25,7 +25,7 @@ class Translator(ABC):
         self.input_modules = input_modules
         
     @abstractmethod
-    def _translate(self, batch: "AtomsGraph") -> "AtomsGraph":
+    def _translate(self, batch: "AtomsGraph") -> Any:
         """Translate the batch of data.
         
         Abstract method that must be implemented by all subclasses.
